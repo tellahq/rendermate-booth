@@ -21,9 +21,11 @@ type Stage =
 type Take = {url: string; effect: Effect};
 
 const getUploadToken = () =>
-  fetch("/api/upload-token", {method: "POST"}).then((response) => {
+  fetch("/api/upload-token", {method: "POST"}).then(async (response) => {
+    const body = await response.json().catch(() => null);
+    if (body?.error === "out_of_film") throw new Error("out_of_film");
     if (!response.ok) throw new Error("The booth couldn't get an upload token.");
-    return response.json();
+    return body;
   });
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -83,6 +85,7 @@ export function Booth() {
         if (clip.status === "failed" || clip.status === "cancelled") throw new Error("The clip didn't come out. Try again?");
       }
     } catch (error) {
+      if (error instanceof Error && error.message === "out_of_film") return setStage({name: "out-of-film"});
       setStage({name: "error", message: error instanceof Error ? error.message : String(error)});
     }
   }
