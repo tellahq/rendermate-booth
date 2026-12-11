@@ -120,7 +120,7 @@ export function Booth() {
             !busy && (
               <div className="off">
                 <img src="/kiwi.png" alt="" />
-                <button className="tool primary" onClick={turnOn}>
+                <button className="tool primary" onClick={() => turnOn().then(() => setPicking(true))}>
                   Turn on camera
                 </button>
               </div>
