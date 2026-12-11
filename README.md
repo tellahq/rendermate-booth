@@ -1,7 +1,7 @@
 # Kiwi Booth
 
-Record five seconds of yourself, pick a look, and get a styled square MP4 back. A small example
-app built on [Rendermate](https://rendermate.com): the browser records with
+Photo Booth for video: pick an effect from the grid of live previews, record five seconds, and
+get the clip back as an MP4. A small example app built on [Rendermate](https://rendermate.com): the browser records with
 [`@rendermate/recorder`](https://rendermate.com/docs/recorder), and the server makes the video
 with the [Rendermate API](https://rendermate.com/docs/api/overview).
 
@@ -12,7 +12,8 @@ with the [Rendermate API](https://rendermate.com/docs/api/overview).
 2. The recorder records the camera and microphone for five seconds and uploads them as a file in
    your workspace.
 3. `/api/clips` writes a [Rendermate document](https://rendermate.com/docs/documents) next to the
-   recording (`lib/document.ts`: the look, the caption and the kiwi) and starts an MP4 export.
+   recording (`lib/document.ts`): the camera with the effect's shader run over it, and starts an
+   MP4 export.
 4. The page follows the export at `/api/clips/<id>` and plays the clip when it's ready.
 5. Every hour, `/api/cleanup` deletes recordings and documents older than an hour.
 
@@ -31,9 +32,10 @@ Open http://localhost:3000 in Chrome, Edge, Safari or Firefox, and allow the cam
 
 ## Make it your own
 
-- Add a look: write its nodes in `lib/document.ts` and name it in `LOOKS`. The
-  [document reference](https://rendermate.com/docs/documents) lists everything a document can draw.
-- Change the length: `SECONDS` in `lib/document.ts`.
+- Add an effect: write its shader in `lib/effects.ts`. Each effect is written once and runs both
+  as SkSL in the clip ([shaders](https://rendermate.com/docs/documents#shaders)) and as WebGL in
+  the live preview, so the preview shows what Rendermate renders.
+- Change the length: `SECONDS` in `lib/effects.ts`.
 - Deploy it on Vercel with `RENDERMATE_API_KEY` and `CRON_SECRET` set. `vercel.json` schedules the
   hourly cleanup.
 

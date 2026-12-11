@@ -1,10 +1,12 @@
 "use client";
 
-// The booth: preview the camera, pick a look, record five seconds with @rendermate/recorder, and
-// wait while Rendermate turns the recording into a clip.
-import {createRecorder, type Recorder} from "@rendermate/recorder";
-import {useEffect, useRef, useState} from "react";
-import {CAPTION_MAX, LOOKS, type Look, SECONDS} from "@/lib/document";
+// The booth, laid out as Photo Booth: a live preview through the chosen effect, the effects grid,
+// a shutter that records five seconds with @rendermate/recorder, and a filmstrip of the clips
+// Rendermate made from them.
+import {createRecorder} from "@rendermate/recorder";
+import {useState} from "react";
+import {Preview} from "@/components/Preview";
+import {EFFECT_KEYS, EFFECTS, type Effect, SECONDS} from "@/lib/effects";
 
 type Stage =
   | {name: "off"}
@@ -16,6 +18,8 @@ type Stage =
   | {name: "out-of-film"}
   | {name: "error"; message: string};
 
+type Take = {url: string; effect: Effect};
+
 const getUploadToken = () =>
   fetch("/api/upload-token", {method: "POST"}).then((response) => {
     if (!response.ok) throw new Error("The booth couldn't get an upload token.");
@@ -26,54 +30,55 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function Booth() {
   const [stage, setStage] = useState<Stage>({name: "off"});
-  const [look, setLook] = useState<Look>("sunrise");
-  const [caption, setCaption] = useState("Greetings from Kiwi Booth");
+  const [effect, setEffect] = useState<Effect>("normal");
   const [stream, setStream] = useState<MediaStream>();
-  const video = useRef<HTMLVideoElement>(null);
-  const recorder = useRef<Recorder>(undefined);
-
-  useEffect(() => {
-    if (video.current) video.current.srcObject = stream ?? null;
-  }, [stream, stage.name]);
+  const [picking, setPicking] = useState(false);
+  const [flash, setFlash] = useState(false);
+  const [takes, setTakes] = useState<Take[]>([]);
 
   async function turnOn() {
     try {
       setStream(await navigator.mediaDevices.getUserMedia({video: {width: 1280, height: 720}, audio: true}));
       setStage({name: "ready"});
     } catch {
-      setStage({name: "error", message: "The booth needs your camera and microphone. Allow them in the address bar, then try again."});
+      setStage({name: "error", message: "Kiwi Booth needs your camera and microphone. Allow them in the address bar."});
     }
   }
 
   async function shoot() {
+    setPicking(false);
     for (const n of [3, 2, 1]) {
       setStage({name: "countdown", n});
-      await sleep(800);
+      await sleep(900);
     }
     // The recorder opens the camera itself; hand it over so phones don't fight over it.
     stream?.getTracks().forEach((track) => track.stop());
-    const next = createRecorder({getUploadToken, sources: {camera: true, microphone: true}});
-    recorder.current = next;
+    const recorder = createRecorder({getUploadToken, sources: {camera: true, microphone: true}});
     try {
-      await next.start();
-      setStream(next.streams.camera);
+      await recorder.start();
+      setStream(recorder.streams.camera);
+      setFlash(true);
+      setTimeout(() => setFlash(false), 500);
       setStage({name: "recording"});
       await sleep(SECONDS * 1000 + 300);
-      const files = await next.stop();
+      const files = await recorder.stop();
       setStage({name: "making"});
       const camera = files.find((file) => file.track === "camera")?.file.path;
       const response = await fetch("/api/clips", {
         method: "POST",
         headers: {"content-type": "application/json"},
-        body: JSON.stringify({camera, look, caption}),
+        body: JSON.stringify({camera, effect}),
       });
       const started = await response.json();
       if (started.error === "out_of_film") return setStage({name: "out-of-film"});
-      if (!response.ok) throw new Error(started.error ?? "The booth jammed.");
+      if (!response.ok) throw new Error(started.error ?? "The booth jammed. Try again?");
       for (;;) {
         await sleep(1500);
         const clip = await (await fetch(`/api/clips/${started.id}`)).json();
-        if (clip.status === "succeeded" && clip.url) return setStage({name: "done", url: clip.url});
+        if (clip.status === "succeeded" && clip.url) {
+          setTakes((all) => [{url: clip.url, effect}, ...all]);
+          return setStage({name: "done", url: clip.url});
+        }
         if (clip.outOfFilm) return setStage({name: "out-of-film"});
         if (clip.status === "failed" || clip.status === "cancelled") throw new Error("The clip didn't come out. Try again?");
       }
@@ -82,77 +87,146 @@ export function Booth() {
     }
   }
 
-  async function again() {
+  async function back() {
+    stream?.getTracks().forEach((track) => track.stop());
     setStream(undefined);
     await turnOn();
   }
 
   const busy = stage.name === "countdown" || stage.name === "recording" || stage.name === "making";
+  const live = stream?.active && stage.name !== "done";
 
   return (
-    <main className="booth">
-      <header>
-        <img src="/kiwi.png" alt="" className="mark" />
-        <h1>Kiwi Booth</h1>
-      </header>
-
-      <section className={`stage look-${look}`}>
-        {stage.name === "done" ? (
-          <video key={stage.url} src={stage.url} className="result" autoPlay loop playsInline controls />
-        ) : stream ? (
-          <video ref={video} className="preview" autoPlay muted playsInline />
-        ) : (
-          <button className="turn-on" onClick={turnOn}>
-            <span className="lens" />
-            Turn on camera
-          </button>
-        )}
-        {stage.name === "countdown" && <div className="countdown" key={stage.n}>{stage.n}</div>}
-        {stage.name === "recording" && <div className="rec"><span /> REC</div>}
-        {stage.name === "recording" && <div className="progress" style={{animationDuration: `${SECONDS}s`}} />}
-        {stage.name === "making" && (
-          <div className="making">
-            <img src="/kiwi.png" alt="" />
-            Developing…
-          </div>
-        )}
-      </section>
-
-      {stage.name === "done" ? (
-        <div className="controls">
-          <a className="shutter-wide" href={stage.url} download="kiwi-booth.mp4">Download</a>
-          <button className="ghost" onClick={again}>Take another</button>
+    <main className="desk">
+      <div className="window">
+        <div className="titlebar">
+          <span className="lights" aria-hidden>
+            <i />
+            <i />
+            <i />
+          </span>
+          Kiwi Booth
         </div>
-      ) : stage.name === "out-of-film" ? (
-        <p className="note">The booth is out of film for today. Come back tomorrow, or fork it and use your own key.</p>
-      ) : (
-        <div className="controls">
-          <div className="looks" role="radiogroup" aria-label="Look">
-            {(Object.keys(LOOKS) as Look[]).map((key) => (
-              <button key={key} role="radio" aria-checked={look === key} className={`chip chip-${key}`} disabled={busy} onClick={() => setLook(key)}>
-                {LOOKS[key]}
+
+        <section className="screen">
+          {stage.name === "done" ? (
+            <video key={stage.url} src={stage.url} className="result" autoPlay loop playsInline controls />
+          ) : live ? (
+            <Preview key={stream.id} stream={stream} effect={effect} grid={picking} />
+          ) : (
+            !busy && (
+              <div className="off">
+                <img src="/kiwi.png" alt="" />
+                <button className="tool primary" onClick={turnOn}>
+                  Turn on camera
+                </button>
+              </div>
+            )
+          )}
+          {picking && live && (
+            <div className="grid">
+              {EFFECT_KEYS.map((key) => (
+                <button
+                  key={key}
+                  className={key === effect ? "cell chosen" : "cell"}
+                  onClick={() => {
+                    setEffect(key);
+                    setPicking(false);
+                  }}
+                >
+                  <span>{EFFECTS[key].name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {stage.name === "recording" && <div className="progress" style={{animationDuration: `${SECONDS}s`}} />}
+          {stage.name === "making" && (
+            <div className="developing">
+              <img src="/kiwi.png" alt="" />
+              Developing…
+            </div>
+          )}
+          {flash && <div className="flash" />}
+          {stage.name === "error" && <p className="toast">{stage.message}</p>}
+          {stage.name === "out-of-film" && (
+            <p className="toast">Out of film for today. Fork the booth and use your own key.</p>
+          )}
+        </section>
+
+        <div className="toolbar">
+          <div className="side">
+            {stage.name === "done" ? (
+              <button className="tool" onClick={back}>
+                ‹ Back
               </button>
-            ))}
+            ) : (
+              <span className="label">{EFFECTS[effect].name}</span>
+            )}
           </div>
-          <input
-            className="caption"
-            value={caption}
-            maxLength={CAPTION_MAX}
-            disabled={busy}
-            onChange={(event) => setCaption(event.target.value)}
-            aria-label="Caption"
-          />
-          <button className="shutter" disabled={stage.name !== "ready"} onClick={shoot} aria-label="Record five seconds" />
-          {stage.name === "error" && <p className="note error">{stage.message}</p>}
+          <div>
+            {stage.name === "countdown" ? (
+              <div className="count" aria-live="polite">
+                {[3, 2, 1].map((n) => (
+                  <span key={n} className={n >= stage.n ? "on" : ""}>
+                    {n}
+                  </span>
+                ))}
+              </div>
+            ) : stage.name === "done" ? (
+              <a className="tool primary" href={stage.url} download="kiwi-booth.mp4">
+                Download
+              </a>
+            ) : (
+              <button
+                className={stage.name === "recording" ? "shutter rec" : "shutter"}
+                disabled={!live || busy}
+                onClick={shoot}
+                aria-label="Record five seconds"
+              >
+                <VideoIcon />
+              </button>
+            )}
+          </div>
+          <div className="side right">
+            <button
+              className={picking ? "tool pressed" : "tool"}
+              disabled={!live || busy}
+              onClick={() => setPicking(!picking)}
+            >
+              Effects
+            </button>
+          </div>
         </div>
-      )}
 
-      <footer>
-        Five seconds, one look, one MP4. Made with the{" "}
-        <a href="https://rendermate.com/docs/recorder">Rendermate recorder</a> and API. Clips are deleted from
-        Rendermate after an hour.{" "}
-        <a href="https://github.com/tellahq/rendermate-booth">Fork it</a>
-      </footer>
+        <div className="strip">
+          {takes.length === 0 && <span className="empty">Your clips show up here</span>}
+          {takes.map((take) => (
+            <button
+              key={take.url}
+              className={stage.name === "done" && stage.url === take.url ? "thumb current" : "thumb"}
+              disabled={busy}
+              onClick={() => setStage({name: "done", url: take.url})}
+              aria-label={`${EFFECTS[take.effect].name} clip`}
+            >
+              <video src={`${take.url}#t=1`} muted playsInline preload="metadata" />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <p className="credit">
+        Made with the <a href="https://rendermate.com/docs/recorder">Rendermate recorder</a> and API · Clips are
+        deleted after an hour · <a href="https://github.com/tellahq/rendermate-booth">Fork it</a>
+      </p>
     </main>
+  );
+}
+
+function VideoIcon() {
+  return (
+    <svg width="28" height="18" viewBox="0 0 28 18" aria-hidden>
+      <rect x="1" y="2" width="18" height="14" rx="3" fill="#fff" />
+      <path d="M20 7.2 26 3.5v11L20 10.8Z" fill="#fff" />
+    </svg>
   );
 }

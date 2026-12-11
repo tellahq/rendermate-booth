@@ -1,4 +1,3 @@
-import {KIWI_PATH} from "@/lib/document";
 import {filePath, rendermate} from "@/lib/rendermate";
 
 // Every hour (vercel.json), deletes what a visitor left behind, such as a recording they never
@@ -15,7 +14,7 @@ export async function GET(request: Request) {
       `/v1/files?prefix=booth%2F&delimiter=&limit=100${after ? `&after=${encodeURIComponent(after)}` : ""}`,
     );
     for (const file of page.files) {
-      if (file.path === KIWI_PATH || Date.parse(file.created_at) > hourAgo) continue;
+      if (Date.parse(file.created_at) > hourAgo) continue;
       await rendermate(filePath(file.path), {method: "DELETE"}).catch(() => {});
       deleted++;
     }
