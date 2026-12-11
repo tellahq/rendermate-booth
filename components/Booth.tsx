@@ -35,7 +35,6 @@ export function Booth() {
   const [effect, setEffect] = useState<Effect>("normal");
   const [stream, setStream] = useState<MediaStream>();
   const [picking, setPicking] = useState(false);
-  const [flash, setFlash] = useState(false);
   const [takes, setTakes] = useState<Take[]>([]);
 
   async function turnOn() {
@@ -53,18 +52,18 @@ export function Booth() {
       setStage({name: "countdown", n});
       await sleep(900);
     }
-    // The recorder opens the camera itself; hand it over so phones don't fight over it.
-    stream?.getTracks().forEach((track) => track.stop());
+    // The recorder opens the camera itself. The preview keeps showing the old stream until the
+    // recorder's is live, then the old one is closed.
+    const preview = stream;
     const recorder = createRecorder({getUploadToken, sources: {camera: true, microphone: true}});
     try {
       await recorder.start();
       setStream(recorder.streams.camera);
-      setFlash(true);
-      setTimeout(() => setFlash(false), 500);
+      preview?.getTracks().forEach((track) => track.stop());
       setStage({name: "recording"});
       await sleep(SECONDS * 1000 + 300);
-      const files = await recorder.stop();
       setStage({name: "making"});
+      const files = await recorder.stop();
       const camera = files.find((file) => file.track === "camera")?.file.path;
       const response = await fetch("/api/clips", {
         method: "POST",
@@ -149,7 +148,6 @@ export function Booth() {
               Developing…
             </div>
           )}
-          {flash && <div className="flash" />}
           {stage.name === "error" && <p className="toast">{stage.message}</p>}
           {stage.name === "out-of-film" && (
             <p className="toast">Out of film for today. Fork the booth and use your own key.</p>
