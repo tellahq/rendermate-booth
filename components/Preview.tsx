@@ -22,7 +22,7 @@ export function Preview({stream, effect, grid}: {stream: MediaStream; effect: Ef
 
   useEffect(() => {
     const element = canvas.current;
-    const gl = element?.getContext("webgl", {antialias: false});
+    const gl = element?.getContext("webgl", {antialias: false, preserveDrawingBuffer: true});
     if (!element || !gl) return setPlain(true);
     const video = document.createElement("video");
     video.muted = true;

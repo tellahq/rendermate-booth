@@ -13,7 +13,7 @@ type Stage =
   | {name: "ready"}
   | {name: "countdown"; n: number}
   | {name: "recording"}
-  | {name: "making"}
+  | {name: "making"; still?: string}
   | {name: "done"; url: string}
   | {name: "out-of-film"}
   | {name: "error"; message: string};
@@ -27,6 +27,20 @@ const getUploadToken = () =>
     if (!response.ok) throw new Error("The booth couldn't get an upload token.");
     return body;
   });
+
+/** The preview's current frame, effect and all, to hold on screen while the clip develops. */
+function still() {
+  const live = document.querySelector(".screen .live");
+  if (live instanceof HTMLCanvasElement) return live.toDataURL("image/jpeg", 0.85);
+  if (!(live instanceof HTMLVideoElement) || !live.videoWidth) return undefined;
+  const canvas = document.createElement("canvas");
+  canvas.width = live.videoWidth;
+  canvas.height = live.videoHeight;
+  const g = canvas.getContext("2d")!;
+  g.scale(-1, 1);
+  g.drawImage(live, -canvas.width, 0);
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -62,7 +76,7 @@ export function Booth() {
       preview?.getTracks().forEach((track) => track.stop());
       setStage({name: "recording"});
       await sleep(SECONDS * 1000 + 300);
-      setStage({name: "making"});
+      setStage({name: "making", still: still()});
       const files = await recorder.stop();
       const camera = files.find((file) => file.track === "camera")?.file.path;
       const response = await fetch("/api/clips", {
@@ -113,7 +127,7 @@ export function Booth() {
         <section className="screen">
           {stage.name === "done" ? (
             <video key={stage.url} src={stage.url} className="result" autoPlay loop playsInline controls />
-          ) : live ? (
+          ) : live && stage.name !== "making" ? (
             <Preview key={stream.id} stream={stream} effect={effect} grid={picking} />
           ) : (
             !busy && (
@@ -143,10 +157,10 @@ export function Booth() {
           )}
           {stage.name === "recording" && <div className="progress" style={{animationDuration: `${SECONDS}s`}} />}
           {stage.name === "making" && (
-            <div className="developing">
-              <img src="/kiwi.png" alt="" />
-              Developing…
-            </div>
+            <>
+              {stage.still && <img src={stage.still} alt="" className="live still" />}
+              <p className="developing">Developing…</p>
+            </>
           )}
           {stage.name === "error" && <p className="toast">{stage.message}</p>}
           {stage.name === "out-of-film" && (
