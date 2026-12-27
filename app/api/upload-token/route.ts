@@ -16,7 +16,7 @@ export async function POST(request: Request) {
       body: {prefix: `booth/${visitor}/`, max_size: 100 * 1024 ** 2, expires_in: 600},
     });
   } catch (error) {
-    if (error instanceof RendermateError && error.code === "credits.empty") {
+    if (error instanceof RendermateError && error.status === 402) {
       return Response.json({error: "out_of_film"}, {status: 503});
     }
     throw error;

@@ -44,8 +44,8 @@ Open http://localhost:3000 in Chrome, Edge, Safari or Firefox, and allow the cam
 Anyone who finds your booth can upload to your workspace and render on your credits, so
 `lib/guard.ts` checks each request first. On Vercel:
 
-- [BotID](https://vercel.com/docs/botid) refuses scripts. The basic check is on and free. Turn on
-  Deep Analysis under **Firewall → Rules** to catch automated browsers too.
+- [BotID](https://vercel.com/docs/botid) refuses scripts. The basic check is on and free. Deep
+  Analysis, a paid option under **Firewall → Rules**, also catches automated browsers.
 - Add a [rate limit](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk) with the
   `@vercel/firewall` ID `booth`, such as 30 requests in 10 minutes. It covers the whole booth, once
   for upload tokens and once for clips. **Without this rule there is no limit.**

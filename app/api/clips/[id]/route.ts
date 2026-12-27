@@ -14,6 +14,6 @@ export async function GET(request: Request, {params}: {params: Promise<{id: stri
   return Response.json({
     status: clip.status,
     url: clip.download_url,
-    outOfFilm: clip.error?.includes("credits") ?? false,
+    outOfFilm: clip.error?.includes("balance is empty") ?? false,
   });
 }

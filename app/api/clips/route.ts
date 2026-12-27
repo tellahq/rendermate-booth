@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     const started = await rendermate<Export>("/v1/exports", {body: {path, format: "mp4"}});
     return Response.json({id: started.id});
   } catch (error) {
-    if (error instanceof RendermateError && error.code === "credits.empty") {
+    if (error instanceof RendermateError && error.status === 402) {
       return Response.json({error: "out_of_film"}, {status: 503});
     }
     throw error;
