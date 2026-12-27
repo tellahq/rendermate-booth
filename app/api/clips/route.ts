@@ -1,11 +1,15 @@
 import {boothDocument} from "@/lib/document";
 import {EFFECTS, type Effect} from "@/lib/effects";
+import {refuse} from "@/lib/guard";
 import {type Export, filePath, RendermateError, rendermate} from "@/lib/rendermate";
 
 // Turns a recording into a clip: writes the document (the camera through the chosen effect) next to
 // the recording and starts its MP4 export. The page follows the export at /api/clips/<id>;
 // /api/cleanup deletes both an hour later.
 export async function POST(request: Request) {
+  const refused = await refuse(request);
+  if (refused) return refused;
+
   const visitor = request.headers.get("cookie")?.match(/booth=([a-z0-9]{16})/)?.[1];
   const {camera, effect} = (await request.json()) as {camera?: string; effect?: string};
   const folder = camera?.match(/^booth\/([a-z0-9]{16})\/(rec_[a-z0-9]+)\/camera\.(mp4|webm)$/);

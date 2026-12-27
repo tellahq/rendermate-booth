@@ -20,11 +20,15 @@ type Stage =
 
 type Take = {url: string; effect: Effect};
 
+/** Why the server refused. The firewall's own 429 isn't JSON. */
+const refusal = (response: Response, body: {error?: string} | null) =>
+  body?.error ?? (response.status === 429 ? "That's a lot of clips. Try again in a few minutes." : undefined);
+
 const getUploadToken = () =>
   fetch("/api/upload-token", {method: "POST"}).then(async (response) => {
     const body = await response.json().catch(() => null);
     if (body?.error === "out_of_film") throw new Error("out_of_film");
-    if (!response.ok) throw new Error("The booth couldn't get an upload token.");
+    if (!response.ok) throw new Error(refusal(response, body) ?? "The booth couldn't get an upload token.");
     return body;
   });
 
@@ -84,9 +88,9 @@ export function Booth() {
         headers: {"content-type": "application/json"},
         body: JSON.stringify({camera, effect}),
       });
-      const started = await response.json();
-      if (started.error === "out_of_film") return setStage({name: "out-of-film"});
-      if (!response.ok) throw new Error(started.error ?? "The booth jammed. Try again?");
+      const started = await response.json().catch(() => null);
+      if (started?.error === "out_of_film") return setStage({name: "out-of-film"});
+      if (!response.ok) throw new Error(refusal(response, started) ?? "The booth jammed. Try again?");
       for (;;) {
         await sleep(1500);
         const clip = await (await fetch(`/api/clips/${started.id}`)).json();

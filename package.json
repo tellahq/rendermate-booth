@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@rendermate/recorder": "^0.3.0",
+    "@vercel/firewall": "^2.0.2",
+    "botid": "^1.5.17",
     "next": "16",
     "react": "19",
     "react-dom": "19"
