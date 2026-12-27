@@ -47,8 +47,10 @@ Anyone who finds your booth can upload to your workspace and render on your cred
 - [BotID](https://vercel.com/docs/botid) refuses scripts. The basic check is on and free. Deep
   Analysis, a paid option under **Firewall → Rules**, also catches automated browsers.
 - Add a [rate limit](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk) with the
-  `@vercel/firewall` ID `booth`, such as 30 requests in 10 minutes. It covers the whole booth, once
-  for upload tokens and once for clips. **Without this rule there is no limit.**
+  `@vercel/firewall` ID `booth`, such as 30 requests in 10 minutes, counted by the header
+  `x-vercel-rate-limit-key` (not every Vercel plan counts by header). It covers the whole booth, once
+  for upload tokens and once for clips. Vercel counts in each region, so `vercel.json` runs the booth
+  in one. **Without this rule there is no limit.**
 - Add a second rate limit by IP address for `POST` requests to `/api/upload-token` and `/api/clips`,
   so one visitor can't use up the booth's.
 
